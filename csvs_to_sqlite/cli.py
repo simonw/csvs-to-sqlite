@@ -237,10 +237,23 @@ def cli(
         else:
             foreign_keys[bits[0]] = (bits[0], "value")
 
+    # An extracted column's declared type belongs to the lookup value, not its ID.
+    lookup_types = {}
+    for column, (table_name, _) in foreign_keys.items():
+        if sql_type_overrides and column in sql_type_overrides:
+            value_type = sql_type_overrides[column].upper()
+            if lookup_types.setdefault(table_name, value_type) != value_type:
+                conn.close()
+                raise click.BadParameter(
+                    "Conflicting types for lookup table '{}'".format(table_name),
+                    param_hint="--shape",
+                )
+            sql_type_overrides[column] = "INTEGER"
+
     # Now we have loaded the dataframes, we can refactor them
     created_tables = {}
     refactored = refactor_dataframes(
-        conn, dataframes, foreign_keys, not no_fulltext_fks
+        conn, dataframes, foreign_keys, not no_fulltext_fks, lookup_types
     )
     for df in refactored:
         # This is a bit trickier because we need to

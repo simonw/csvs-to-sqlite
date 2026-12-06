@@ -554,6 +554,55 @@ def test_shape_with_extract_columns():
         )
 
 
+def test_shape_type_on_shared_lookup(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    pathlib.Path("readings.csv").write_text(
+        "low,high\n1.2345671,1.2345672\n1.2345672,\n"
+    )
+    result = CliRunner().invoke(
+        cli.cli,
+        [
+            "readings.csv",
+            "readings.db",
+            "--shape",
+            "low,high:upper(real)",
+            "-c",
+            "low:values_table:reading",
+            "-c",
+            "upper:values_table:reading",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    conn = sqlite3.connect("readings.db")
+    assert conn.execute(
+        "select reading, typeof(reading) from values_table order by id"
+    ).fetchall() == [(1.2345671, "real"), (1.2345672, "real")]
+    assert conn.execute(
+        "select low, upper, typeof(upper) from readings order by rowid"
+    ).fetchall() == [(1, 2, "integer"), (2, None, "null")]
+    conn.close()
+
+
+def test_conflicting_shape_types_on_shared_lookup(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    pathlib.Path("readings.csv").write_text("low,high\n1,2\n")
+    result = CliRunner().invoke(
+        cli.cli,
+        [
+            "readings.csv",
+            "readings.db",
+            "--shape",
+            "low(INTEGER),high(REAL)",
+            "-c",
+            "low:readings_lookup",
+            "-c",
+            "high:readings_lookup",
+        ],
+    )
+    assert result.exit_code == 2
+    assert "Conflicting types for lookup table 'readings_lookup'" in result.output
+
+
 def test_custom_indexes():
     runner = CliRunner()
     with runner.isolated_filesystem():
