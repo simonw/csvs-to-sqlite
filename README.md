@@ -98,6 +98,14 @@ CREATE TABLE "ca__primary__san_francisco__precinct" (
 ```
 They will be populated with IDs that reference the new derived tables.
 
+To give a new lookup table's value column a type other than `TEXT`, specify
+the type with `--shape`:
+```bash
+csvs-to-sqlite results.csv results.db --shape 'county,precinct(INTEGER)' -c precinct:Precinct:number
+```
+This stores precinct numbers as integers in `Precinct.number`. The original
+table's `precinct` column still references `Precinct.id`.
+
 ## Installation
 
 ```bash

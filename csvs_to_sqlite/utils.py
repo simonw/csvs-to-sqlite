@@ -137,10 +137,11 @@ class PathOrURL(click.Path):
 
 
 class LookupTable:
-    def __init__(self, conn, table_name, value_column, index_fts):
+    def __init__(self, conn, table_name, value_column, index_fts, value_type="TEXT"):
         self.conn = conn
         self.table_name = table_name
         self.value_column = value_column
+        self.value_type = value_type
         self.fts_table_name = "{table_name}_{value_column}_fts".format(
             table_name=table_name, value_column=value_column
         )
@@ -161,10 +162,12 @@ class LookupTable:
             create_sql = """
                 CREATE TABLE "{table_name}" (
                     "id" INTEGER PRIMARY KEY,
-                    "{value_column}" TEXT
+                    "{value_column}" {value_type}
                 );
             """.format(
-                table_name=self.table_name, value_column=self.value_column
+                table_name=self.table_name,
+                value_column=self.value_column,
+                value_type=self.value_type,
             )
             self.conn.execute(create_sql)
             if self.index_fts:
@@ -192,8 +195,8 @@ class LookupTable:
     def id_for_value(self, value):
         if pd.isnull(value):
             return None
-        # value should be a string
-        if not isinstance(value, six.string_types):
+        # Preserve the historical formatting of labels in text lookup tables.
+        if self.value_type == "TEXT" and not isinstance(value, six.string_types):
             if isinstance(value, float):
                 value = "{0:g}".format(value)
             else:
@@ -235,8 +238,9 @@ class LookupTable:
             return id
 
 
-def refactor_dataframes(conn, dataframes, foreign_keys, index_fts):
+def refactor_dataframes(conn, dataframes, foreign_keys, index_fts, lookup_types=None):
     lookup_tables = {}
+    lookup_types = lookup_types or {}
     for column, (table_name, value_column) in foreign_keys.items():
         # Now apply this to the dataframes
         for dataframe in dataframes:
@@ -248,6 +252,7 @@ def refactor_dataframes(conn, dataframes, foreign_keys, index_fts):
                         table_name=table_name,
                         value_column=value_column,
                         index_fts=index_fts,
+                        value_type=lookup_types.get(table_name, "TEXT"),
                     )
                     lookup_tables[table_name] = lookup_table
                 dataframe[column] = dataframe[column].apply(lookup_table.id_for_value)
