@@ -776,3 +776,39 @@ def test_if_cog_needs_to_be_run():
     assert (
         output == readme.read_text()
     ), "Run 'cog -r README.md' to update help in README"
+
+
+def test_all_csvs_invalid(tmp_path):
+    bad = tmp_path / "bad.csv"
+    bad.write_text("a,b\n1,2\n3,4,5\n")
+    db = tmp_path / "out.db"
+    runner = CliRunner()
+    result = runner.invoke(cli.cli, [str(bad), str(db)])
+    assert result.exit_code == 1
+    assert "Could not load" in result.output
+    assert "Created" not in result.output
+    assert not db.exists()
+
+    with sqlite3.connect(str(db)) as conn:
+        conn.execute("create table existing (id integer)")
+    conn.close()
+    before = db.read_bytes()
+    result = runner.invoke(cli.cli, [str(bad), str(db)])
+    assert result.exit_code == 1
+    assert "Added" not in result.output
+    assert db.read_bytes() == before
+
+
+def test_partial_csv_import_counts_loaded_files(tmp_path):
+    bad = tmp_path / "bad.csv"
+    bad.write_text("a,b\n1,2\n3,4,5\n")
+    good = tmp_path / "good.csv"
+    good.write_text("a,b\n1,2\n")
+    db = tmp_path / "out.db"
+    result = CliRunner().invoke(cli.cli, [str(bad), str(good), str(db)])
+    assert result.exit_code == 0
+    assert "Could not load" in result.output
+    assert result.output.strip().endswith("from 1 CSV file")
+    conn = sqlite3.connect(str(db))
+    assert conn.execute("select * from good").fetchall() == [(1, 2)]
+    conn.close()

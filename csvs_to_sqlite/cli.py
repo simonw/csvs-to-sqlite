@@ -188,8 +188,6 @@ def cli(
 
     db_existed = os.path.exists(dbname)
 
-    conn = sqlite3.connect(dbname)
-
     dataframes = []
     csvs = csvs_from_paths(paths)
     sql_type_overrides = None
@@ -224,7 +222,12 @@ def cli(
         except LoadCsvError as e:
             click.echo("Could not load {}: {}".format(path, e), err=True)
 
-    click.echo("Loaded {} dataframes".format(len(dataframes)))
+    loaded = len(dataframes)
+    if csvs and not loaded:
+        raise click.ClickException("Could not load any CSV files")
+    click.echo("Loaded {} dataframes".format(loaded))
+
+    conn = sqlite3.connect(dbname)
 
     # Use extract_columns to build a column:(table,label) dictionary
     foreign_keys = {}
@@ -287,12 +290,12 @@ def cli(
     if db_existed:
         click.echo(
             "Added {} CSV file{} to {}".format(
-                len(csvs), "" if len(csvs) == 1 else "s", dbname
+                loaded, "" if loaded == 1 else "s", dbname
             )
         )
     else:
         click.echo(
             "Created {} from {} CSV file{}".format(
-                dbname, len(csvs), "" if len(csvs) == 1 else "s"
+                dbname, loaded, "" if loaded == 1 else "s"
             )
         )
