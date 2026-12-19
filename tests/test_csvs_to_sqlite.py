@@ -361,6 +361,95 @@ def test_filename_column_with_shape():
         ).fetchall()
 
 
+def test_shape_with_added_columns_across_files():
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        open("first.csv", "w").write("county,votes,extra\nYolo,41,a\n")
+        open("second.csv", "w").write("county,votes,extra\nMarin,12,b\n")
+        result = runner.invoke(
+            cli.cli,
+            [
+                "first.csv",
+                "second.csv",
+                "test.db",
+                "--table",
+                "results",
+                "--shape",
+                "county:Cty,votes:Vts",
+                "--filename-column",
+                "source",
+                "--fixed-column-int",
+                "year",
+                "2024",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        conn = sqlite3.connect("test.db")
+        assert conn.execute(
+            "select Cty, Vts, source, year from results order by source"
+        ).fetchall() == [("Yolo", 41, "first", 2024), ("Marin", 12, "second", 2024)]
+
+
+def test_replace_shared_table_once():
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        pathlib.Path("north.csv").write_text("county,votes\nYolo,41\n")
+        pathlib.Path("south.csv").write_text("county,votes\nMarin,12\n")
+        with sqlite3.connect("test.db") as conn:
+            conn.execute("create table results (old_schema text)")
+            conn.execute("insert into results values ('stale')")
+
+        result = runner.invoke(
+            cli.cli,
+            [
+                "north.csv",
+                "south.csv",
+                "test.db",
+                "--table",
+                "results",
+                "--replace-tables",
+                "--shape",
+                "county:Cty,votes:Vts",
+                "--filename-column",
+                "source",
+                "--index",
+                "Cty",
+                "-f",
+                "Cty",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        with sqlite3.connect("test.db") as conn:
+            assert conn.execute(
+                "select Cty, Vts, source from results order by source"
+            ).fetchall() == [("Yolo", 41, "north"), ("Marin", 12, "south")]
+            assert len(conn.execute("pragma index_list(results)").fetchall()) == 1
+            assert conn.execute(
+                "select Cty from results_fts where results_fts match 'Yolo'"
+            ).fetchall() == [("Yolo",)]
+
+
+def test_index_existing_shared_table_once():
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        pathlib.Path("north.csv").write_text("county\nYolo\n")
+        pathlib.Path("south.csv").write_text("county\nMarin\n")
+        with sqlite3.connect("test.db") as conn:
+            conn.execute("create table results (county text)")
+            conn.execute("insert into results values ('Lake')")
+
+        result = runner.invoke(
+            cli.cli,
+            "north.csv south.csv test.db --table results --index county".split(),
+        )
+        assert result.exit_code == 0, result.output
+        with sqlite3.connect("test.db") as conn:
+            assert conn.execute(
+                "select county from results order by county"
+            ).fetchall() == [("Lake",), ("Marin",), ("Yolo",)]
+            assert len(conn.execute("pragma index_list(results)").fetchall()) == 1
+
+
 def test_fixed_column():
     """
     Tests that all three fixed_column options are handled correctly.
