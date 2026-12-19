@@ -31,7 +31,15 @@ def load_csv(
     dtype = str if just_strings is True else None
     usecols = None
     if shape:
-        usecols = [defn["csv_name"] for defn in parse_shape(shape)]
+        columns = parse_shape(shape)
+        usecols = [column["csv_name"] for column in columns]
+        if not just_strings:
+            # SQLite cannot restore leading zeros after pandas infers a number.
+            dtype = {
+                column["csv_name"]: str
+                for column in columns
+                if (column["type_override"] or "").upper() == "TEXT"
+            }
     try:
         for encoding in encodings_to_try:
             try:

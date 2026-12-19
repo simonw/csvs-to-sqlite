@@ -281,6 +281,22 @@ def test_fts_one_column_multiple_aliases():
         )
 
 
+def test_shape_preserves_leading_zeros_in_text_columns():
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        with open("codes.csv", "w") as fp:
+            fp.write("zcta,count\n00601,12\n00637,34\n")
+        result = runner.invoke(
+            cli.cli, ["codes.csv", "codes.db", "--shape", "zcta:code(text),count"]
+        )
+        assert result.exit_code == 0
+        conn = sqlite3.connect("codes.db")
+        assert conn.execute("select code, count from codes order by code").fetchall() == [
+            ("00601", 12),
+            ("00637", 34),
+        ]
+
+
 def test_shape():
     runner = CliRunner()
     with runner.isolated_filesystem():
