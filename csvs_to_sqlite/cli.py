@@ -243,10 +243,10 @@ def cli(
     refactored = refactor_dataframes(
         conn, dataframes, foreign_keys, not no_fulltext_fks
     )
-    for df in refactored:
-        # This is a bit trickier because we need to
-        # create the table with extra SQL for foreign keys
-        if replace_tables and table_exists(conn, df.table_name):
+    for i, df in enumerate(refactored):
+        # Only --table sends multiple dataframes to the same destination.
+        first_batch = not table or i == 0
+        if replace_tables and first_batch and table_exists(conn, df.table_name):
             drop_table(conn, df.table_name)
         if table_exists(conn, df.table_name):
             df.to_sql(df.table_name, conn, if_exists="append", index=False)
@@ -261,7 +261,7 @@ def cli(
                 index_fks=not no_index_fks,
             )
             created_tables[df.table_name] = df
-        if index:
+        if index and first_batch:
             for index_defn in index:
                 add_index(conn, df.table_name, index_defn)
 
