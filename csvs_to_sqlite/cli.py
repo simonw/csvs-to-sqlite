@@ -199,26 +199,27 @@ def cli(
                 path, separator, skip_errors, quoting, shape, just_strings=just_strings
             )
             df.table_name = table or name
+            output_shape = shape
             if filename_column:
                 df[filename_column] = name
                 if shape:
-                    shape += ",{}".format(filename_column)
+                    output_shape += ",{}".format(filename_column)
             if fixed_columns:
                 for colname, value in fixed_columns:
                     df[colname] = value
                     if shape:
-                        shape += ",{}".format(colname)
+                        output_shape += ",{}".format(colname)
             if fixed_columns_int:
                 for colname, value in fixed_columns_int:
                     df[colname] = value
                     if shape:
-                        shape += ",{}".format(colname)
+                        output_shape += ",{}".format(colname)
             if fixed_columns_float:
                 for colname, value in fixed_columns_float:
                     df[colname] = value
                     if shape:
-                        shape += ",{}".format(colname)
-            sql_type_overrides = apply_shape(df, shape)
+                        output_shape += ",{}".format(colname)
+            sql_type_overrides = apply_shape(df, output_shape)
             apply_dates_and_datetimes(df, date, datetime, datetime_format)
             dataframes.append(df)
         except LoadCsvError as e:

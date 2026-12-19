@@ -361,6 +361,35 @@ def test_filename_column_with_shape():
         ).fetchall()
 
 
+def test_shape_with_added_columns_across_files():
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        open("first.csv", "w").write("county,votes,extra\nYolo,41,a\n")
+        open("second.csv", "w").write("county,votes,extra\nMarin,12,b\n")
+        result = runner.invoke(
+            cli.cli,
+            [
+                "first.csv",
+                "second.csv",
+                "test.db",
+                "--table",
+                "results",
+                "--shape",
+                "county:Cty,votes:Vts",
+                "--filename-column",
+                "source",
+                "--fixed-column-int",
+                "year",
+                "2024",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        conn = sqlite3.connect("test.db")
+        assert conn.execute(
+            "select Cty, Vts, source, year from results order by source"
+        ).fetchall() == [("Yolo", 41, "first", 2024), ("Marin", 12, "second", 2024)]
+
+
 def test_fixed_column():
     """
     Tests that all three fixed_column options are handled correctly.
