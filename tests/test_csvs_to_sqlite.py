@@ -776,3 +776,17 @@ def test_if_cog_needs_to_be_run():
     assert (
         output == readme.read_text()
     ), "Run 'cog -r README.md' to update help in README"
+
+
+def test_normalize_columns():
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        open("test.csv", "w").write("First Name,Total $,User-ID\nAlice,10,42\n")
+        result = runner.invoke(
+            cli.cli,
+            ["test.csv", "test.db", "--normalize-columns"],
+        )
+        assert result.exit_code == 0, result.output
+        conn = sqlite3.connect("test.db")
+        columns = [row[1] for row in conn.execute("pragma table_info(test)")]
+        assert columns == ["first_name", "total", "user_id"]

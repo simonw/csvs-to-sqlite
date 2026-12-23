@@ -12,6 +12,7 @@ from .utils import (
     csvs_from_paths,
     generate_and_populate_fts,
     load_csv,
+    normalize_columns,
     refactor_dataframes,
     table_exists,
     drop_table,
@@ -145,6 +146,12 @@ import sqlite3
     is_flag=True,
     help="Import all columns as text strings by default (and, if specified, still obey --shape, --date/datetime, and --datetime-format)",
 )
+@click.option(
+    "normalize_columns_flag",
+    "--normalize-columns",
+    is_flag=True,
+    help="Lowercase column names, replace spaces with underscores, and remove other special characters",
+)
 @click.version_option()
 def cli(
     paths,
@@ -169,6 +176,7 @@ def cli(
     no_index_fks,
     no_fulltext_fks,
     just_strings,
+    normalize_columns_flag,
 ):
     """
     PATHS: paths to individual .csv files or to directories containing .csvs
@@ -220,6 +228,8 @@ def cli(
                         shape += ",{}".format(colname)
             sql_type_overrides = apply_shape(df, shape)
             apply_dates_and_datetimes(df, date, datetime, datetime_format)
+            if normalize_columns_flag:
+                df = normalize_columns(df)
             dataframes.append(df)
         except LoadCsvError as e:
             click.echo("Could not load {}: {}".format(path, e), err=True)

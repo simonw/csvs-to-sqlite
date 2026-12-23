@@ -502,6 +502,19 @@ def add_index(conn, table_name, index):
         conn.execute(sql)
 
 
+def normalize_column_name(name):
+    name = re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_")
+    return name or "column"
+
+
+def normalize_columns(df):
+    df.rename(
+        columns={column: normalize_column_name(column) for column in df.columns},
+        inplace=True,
+    )
+    return df
+
+
 def apply_dates_and_datetimes(df, date_cols, datetime_cols, datetime_formats):
     def parse_datetime(datestring, force_date=False):
         if pd.isnull(datestring):
