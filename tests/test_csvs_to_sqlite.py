@@ -776,3 +776,18 @@ def test_if_cog_needs_to_be_run():
     assert (
         output == readme.read_text()
     ), "Run 'cog -r README.md' to update help in README"
+
+
+def test_date_columns_only_applied_to_tables_that_have_them():
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        open("one.csv", "w").write("timestamp,name\n2020-01-02,Alice\n")
+        open("two.csv", "w").write("label,count\nfoo,2\n")
+        result = runner.invoke(
+            cli.cli,
+            ["-dt", "timestamp", "one.csv", "two.csv", "test.db"],
+        )
+        assert result.exit_code == 0, result.output
+        conn = sqlite3.connect("test.db")
+        assert conn.execute("select name from one").fetchall() == [("Alice",)]
+        assert conn.execute("select label, count from two").fetchall() == [("foo", 2)]
