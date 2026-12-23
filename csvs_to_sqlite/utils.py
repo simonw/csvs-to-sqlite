@@ -513,6 +513,10 @@ def apply_dates_and_datetimes(df, date_cols, datetime_cols, datetime_formats):
             return dt.isoformat()
 
     for date_col in date_cols:
-        df[date_col] = df[date_col].apply(lambda s: parse_datetime(s, force_date=True))
+        if date_col in df.columns:
+            df[date_col] = df[date_col].apply(
+                lambda s: parse_datetime(s, force_date=True)
+            )
     for datetime_col in datetime_cols:
-        df[datetime_col] = df[datetime_col].apply(parse_datetime)
+        if datetime_col in df.columns:
+            df[datetime_col] = df[datetime_col].apply(parse_datetime)
