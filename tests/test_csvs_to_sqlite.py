@@ -5,6 +5,7 @@ from cogapp import Cog
 import sys
 from io import StringIO
 import pathlib
+import pytest
 import sqlite3
 
 CSV = """county,precinct,office,district,party,candidate,votes
@@ -186,6 +187,49 @@ def test_fts():
         """
             ).fetchall()
         )
+
+
+def test_replace_table_with_fts(tmp_path):
+    runner = CliRunner()
+    csv = tmp_path / "items.csv"
+    db = tmp_path / "items.db"
+    csv.write_text("name,category\nold,first\n")
+    assert runner.invoke(cli.cli, [str(csv), str(db), "-f", "name"]).exit_code == 0
+
+    csv.write_text("name,category\nnew,second\n")
+    args = [str(csv), str(db), "--replace-tables"]
+    assert runner.invoke(cli.cli, args + ["-f", "category"]).exit_code == 0
+    with sqlite3.connect(str(db)) as conn:
+        assert conn.execute(
+            "SELECT rowid FROM items_fts WHERE items_fts MATCH 'second'"
+        ).fetchall() == [(1,)]
+        assert conn.execute(
+            "SELECT rowid FROM items_fts WHERE items_fts MATCH 'old'"
+        ).fetchall() == []
+    assert runner.invoke(cli.cli, args).exit_code == 0
+    with sqlite3.connect(str(db)) as conn:
+        assert not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='items_fts'"
+        ).fetchall()
+
+
+@pytest.mark.parametrize("create_table", [
+    "CREATE TABLE items_fts (value)",
+    "CREATE VIRTUAL TABLE items_fts USING {} (value)".format(cli.best_fts_version()),
+])
+def test_replace_table_preserves_unrelated_fts_name(tmp_path, create_table):
+    csv = tmp_path / "items.csv"
+    db = tmp_path / "items.db"
+    csv.write_text("name\nfirst\n")
+    args = [str(csv), str(db), "--replace-tables"]
+    runner = CliRunner()
+    assert runner.invoke(cli.cli, args).exit_code == 0
+    with sqlite3.connect(str(db)) as conn:
+        conn.execute(create_table)
+        conn.execute("INSERT INTO items_fts VALUES ('keep me')")
+    assert runner.invoke(cli.cli, args).exit_code == 0
+    with sqlite3.connect(str(db)) as conn:
+        assert conn.execute("SELECT value FROM items_fts").fetchall() == [("keep me",)]
 
 
 def test_fts_error_on_missing_columns():

@@ -265,6 +265,17 @@ def table_exists(conn, table):
 
 
 def drop_table(conn, table):
+    # Remove the external-content index created by generate_and_populate_fts,
+    # but leave an unrelated table with the same suffix alone.
+    fts_table = table + "_fts"
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name=?", [fts_table]
+    ).fetchone()
+    if row and any(
+        row[0].startswith('CREATE VIRTUAL TABLE "{}" USING FTS{} ('.format(fts_table, n))
+        for n in (3, 4, 5)
+    ) and row[0].endswith(', content="{}")'.format(table)):
+        conn.execute("DROP TABLE [{}]".format(fts_table))
     conn.execute("DROP TABLE [{}]".format(table))
 
 
