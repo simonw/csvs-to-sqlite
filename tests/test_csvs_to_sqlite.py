@@ -38,6 +38,32 @@ Face/Off,245.7,19 of June in the year 1997
 The Rock,134.1,9 of June in the year 1996"""
 
 
+def test_replace_table_once_for_multiple_files(tmp_path):
+    db = str(tmp_path / "readings.db")
+    with sqlite3.connect(db) as conn:
+        conn.execute("create table readings (value integer)")
+        conn.execute("insert into readings values (99)")
+    conn.close()
+    paths = []
+    for value in (1, 2):
+        path = tmp_path / "{}.csv".format(value)
+        path.write_text("value\n{}\n".format(value))
+        paths.append(str(path))
+
+    result = CliRunner().invoke(
+        cli.cli,
+        paths + [db, "--table", "readings", "--replace-tables", "--index", "value"],
+    )
+    assert result.exit_code == 0, result.output
+    conn = sqlite3.connect(db)
+    try:
+        rows = conn.execute("select value from readings order by rowid").fetchall()
+        assert rows == [(1,), (2,)]
+        assert len(conn.execute("pragma index_list(readings)").fetchall()) == 1
+    finally:
+        conn.close()
+
+
 def test_flat():
     runner = CliRunner()
     with runner.isolated_filesystem():
