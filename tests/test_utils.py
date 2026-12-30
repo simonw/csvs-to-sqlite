@@ -52,3 +52,13 @@ def test_refactor_dataframes():
     assert (
         "   name  score\n" "0     1    0.5\n" "1     1    0.8\n" "2     2    0.7"
     ) == str(dataframe)
+
+
+def test_csvs_from_paths_finds_uppercase_extension(tmp_path):
+    (tmp_path / "lower.csv").write_text("id\n1\n")
+    (tmp_path / "upper.CSV").write_text("id\n2\n")
+    (tmp_path / "notes.txt").write_text("id\n3\n")
+    csvs = utils.csvs_from_paths([str(tmp_path)])
+    assert sorted(csvs.values()) == sorted(
+        [str(tmp_path / "lower.csv"), str(tmp_path / "upper.CSV")]
+    )
