@@ -1,6 +1,5 @@
 import dateparser
 import os
-import fnmatch
 import hashlib
 import lru
 import pandas as pd
@@ -82,7 +81,9 @@ def csvs_from_paths(paths):
         elif os.path.isdir(path):
             # Recursively seek out ALL csvs in directory
             for root, dirnames, filenames in os.walk(path):
-                for filename in fnmatch.filter(filenames, "*.csv"):
+                for filename in filenames:
+                    if not filename.lower().endswith(".csv"):
+                        continue
                     relpath = os.path.relpath(root, path)
                     namepath = os.path.join(relpath, os.path.splitext(filename)[0])
                     csvs[namepath] = os.path.join(root, filename)
