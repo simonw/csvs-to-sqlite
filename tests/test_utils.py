@@ -52,3 +52,9 @@ def test_refactor_dataframes():
     assert (
         "   name  score\n" "0     1    0.5\n" "1     1    0.8\n" "2     2    0.7"
     ) == str(dataframe)
+
+
+def test_apply_dates_keeps_unparseable_values():
+    df = pd.DataFrame({"date": ["2020-01-02", "not a date", ""]})
+    utils.apply_dates_and_datetimes(df, ["date"], [], None)
+    assert df["date"].tolist() == ["2020-01-02", "not a date", ""]
