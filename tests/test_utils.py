@@ -52,3 +52,22 @@ def test_refactor_dataframes():
     assert (
         "   name  score\n" "0     1    0.5\n" "1     1    0.8\n" "2     2    0.7"
     ) == str(dataframe)
+
+
+def test_extract_keeps_distinct_float_labels_across_files():
+    conn = sqlite3.connect(":memory:")
+    first = pd.DataFrame({"code": [1000001.0, 1000002.0, None, 1.2345671, 1.2345672]})
+    second = pd.DataFrame({"code": ["1000002", "1.2345671"]})
+    foreign_keys = {"code": ("codes", "label")}
+    utils.refactor_dataframes(conn, [first], foreign_keys, False)
+    utils.refactor_dataframes(conn, [second], foreign_keys, False)
+
+    assert conn.execute("select label from codes order by id").fetchall() == [
+        ("1000001",),
+        ("1000002",),
+        ("1.2345671",),
+        ("1.2345672",),
+    ]
+    assert first.code.dropna().tolist() == [1, 2, 3, 4]
+    assert pd.isnull(first.code.iloc[2])
+    assert second.code.tolist() == [2, 3]
