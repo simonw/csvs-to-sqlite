@@ -180,6 +180,8 @@ Options:
   --just-strings                  Import all columns as text strings by default
                                   (and, if specified, still obey --shape,
                                   --date/datetime, and --datetime-format)
+  --low-memory / --no-low-memory  Use pandas low-memory CSV parsing (pass --no-
+                                  low-memory to disable it)
   --version                       Show the version and exit.
   --help                          Show this message and exit.
 
