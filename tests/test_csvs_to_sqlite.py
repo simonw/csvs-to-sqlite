@@ -776,3 +776,16 @@ def test_if_cog_needs_to_be_run():
     assert (
         output == readme.read_text()
     ), "Run 'cog -r README.md' to update help in README"
+
+
+def test_no_low_memory_option():
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        open("test.csv", "w").write(CSV)
+        result = runner.invoke(
+            cli.cli, ["test.csv", "test.db", "--no-low-memory"]
+        )
+        assert result.exit_code == 0
+        assert "Created test.db from 1 CSV file" in result.output
+        conn = sqlite3.connect("test.db")
+        assert conn.execute("select count(*) from test").fetchone() == (6,)

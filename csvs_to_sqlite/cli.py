@@ -145,6 +145,11 @@ import sqlite3
     is_flag=True,
     help="Import all columns as text strings by default (and, if specified, still obey --shape, --date/datetime, and --datetime-format)",
 )
+@click.option(
+    "--low-memory/--no-low-memory",
+    default=True,
+    help="Use pandas low-memory CSV parsing (pass --no-low-memory to disable it)",
+)
 @click.version_option()
 def cli(
     paths,
@@ -169,6 +174,7 @@ def cli(
     no_index_fks,
     no_fulltext_fks,
     just_strings,
+    low_memory,
 ):
     """
     PATHS: paths to individual .csv files or to directories containing .csvs
@@ -196,7 +202,13 @@ def cli(
     for name, path in csvs.items():
         try:
             df = load_csv(
-                path, separator, skip_errors, quoting, shape, just_strings=just_strings
+                path,
+                separator,
+                skip_errors,
+                quoting,
+                shape,
+                just_strings=just_strings,
+                low_memory=low_memory,
             )
             df.table_name = table or name
             if filename_column:

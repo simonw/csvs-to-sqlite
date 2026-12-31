@@ -27,6 +27,7 @@ def load_csv(
     shape,
     encodings_to_try=("utf8", "latin-1"),
     just_strings=False,
+    low_memory=True,
 ):
     dtype = str if just_strings is True else None
     usecols = None
@@ -40,7 +41,7 @@ def load_csv(
                     sep=separator,
                     quoting=quoting,
                     on_bad_lines="skip" if skip_errors else "error",
-                    low_memory=True,
+                    low_memory=low_memory,
                     encoding=encoding,
                     usecols=usecols,
                     dtype=dtype,
