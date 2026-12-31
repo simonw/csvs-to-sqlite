@@ -194,10 +194,12 @@ class LookupTable:
             return None
         # value should be a string
         if not isinstance(value, six.string_types):
-            if isinstance(value, float):
-                value = "{0:g}".format(value)
-            else:
-                value = six.text_type(value)
+            # Missing entries can promote an integer column to floats. Keep
+            # those IDs aligned with integer inputs without rounding distinct
+            # labels to the six significant digits of the "g" format.
+            if isinstance(value, float) and value.is_integer():
+                value = int(value)
+            value = six.text_type(value)
         try:
             # First try our in-memory cache
             return self.cache[value]
