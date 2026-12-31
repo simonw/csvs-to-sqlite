@@ -790,3 +790,33 @@ def test_normalize_columns():
         conn = sqlite3.connect("test.db")
         columns = [row[1] for row in conn.execute("pragma table_info(test)")]
         assert columns == ["first_name", "total", "user_id"]
+
+
+def test_normalize_columns_keeps_names_unique_and_shape_types():
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        with open("test.csv", "w", encoding="utf-8") as fp:
+            fp.write("User ID,user_id,名前,住所,Total $\n1,2,a,b,10\n")
+        result = runner.invoke(
+            cli.cli,
+            [
+                "test.csv",
+                "test.db",
+                "--normalize-columns",
+                "--shape",
+                "User ID,user_id,名前,住所,Total $:Total $(REAL)",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        conn = sqlite3.connect("test.db")
+        columns = [
+            (row[1], row[2]) for row in conn.execute("pragma table_info(test)")
+        ]
+        assert [name for name, _ in columns] == [
+            "user_id",
+            "user_id_2",
+            "名前",
+            "住所",
+            "total",
+        ]
+        assert columns[-1] == ("total", "REAL")

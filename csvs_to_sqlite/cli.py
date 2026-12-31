@@ -229,7 +229,12 @@ def cli(
             sql_type_overrides = apply_shape(df, shape)
             apply_dates_and_datetimes(df, date, datetime, datetime_format)
             if normalize_columns_flag:
-                df = normalize_columns(df)
+                renames = normalize_columns(df)
+                # Types from --shape are keyed by the names before normalizing
+                sql_type_overrides = {
+                    renames.get(column, column): type_override
+                    for column, type_override in (sql_type_overrides or {}).items()
+                }
             dataframes.append(df)
         except LoadCsvError as e:
             click.echo("Could not load {}: {}".format(path, e), err=True)

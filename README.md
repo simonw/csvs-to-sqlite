@@ -180,6 +180,9 @@ Options:
   --just-strings                  Import all columns as text strings by default
                                   (and, if specified, still obey --shape,
                                   --date/datetime, and --datetime-format)
+  --normalize-columns             Lowercase column names, replace spaces with
+                                  underscores, and remove other special
+                                  characters
   --version                       Show the version and exit.
   --help                          Show this message and exit.
 
