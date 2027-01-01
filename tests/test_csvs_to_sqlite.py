@@ -5,6 +5,7 @@ from cogapp import Cog
 import sys
 from io import StringIO
 import pathlib
+import pytest
 import sqlite3
 
 CSV = """county,precinct,office,district,party,candidate,votes
@@ -820,3 +821,36 @@ def test_normalize_columns_keeps_names_unique_and_shape_types():
             "total",
         ]
         assert columns[-1] == ("total", "REAL")
+
+
+@pytest.mark.parametrize(
+    "first,city", (("First Name", "Home City"), ("first_name", "home_city"))
+)
+def test_normalize_columns_other_options_accept_either_name(first, city):
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        open("test.csv", "w").write(
+            "First Name,Home City,Total $\nAlice,Paris,10\nBob,Rome,11\n"
+        )
+        result = runner.invoke(
+            cli.cli,
+            ["test.csv", "test.db", "--normalize-columns"]
+            + ["-c", city, "-pk", first, "-f", first]
+            + ["-i", "{},{}".format(first, city)],
+        )
+        assert result.exit_code == 0, result.output
+        conn = sqlite3.connect("test.db")
+        assert conn.execute("select value from home_city order by id").fetchall() == [
+            ("Paris",),
+            ("Rome",),
+        ]
+        columns = list(conn.execute("pragma table_info(test)"))
+        assert [row[1] for row in columns if row[5]] == ["first_name"]
+        indexes = [row[1] for row in conn.execute("pragma index_list(test)")]
+        assert '"test_first_name_home_city"' in indexes
+        assert (
+            conn.execute(
+                "select count(*) from test_fts where test_fts match 'alice'"
+            ).fetchone()[0]
+            == 1
+        )

@@ -201,6 +201,7 @@ def cli(
     dataframes = []
     csvs = csvs_from_paths(paths)
     sql_type_overrides = None
+    normalized_names = {}
     for name, path in csvs.items():
         try:
             df = load_csv(
@@ -230,6 +231,7 @@ def cli(
             apply_dates_and_datetimes(df, date, datetime, datetime_format)
             if normalize_columns_flag:
                 renames = normalize_columns(df)
+                normalized_names.update(renames)
                 # Types from --shape are keyed by the names before normalizing
                 sql_type_overrides = {
                     renames.get(column, column): type_override
@@ -241,10 +243,23 @@ def cli(
 
     click.echo("Loaded {} dataframes".format(len(dataframes)))
 
+    # With --normalize-columns the other options can use a column's name from
+    # the CSV file as well as its new name
+    def column_name(column):
+        return normalized_names.get(column, column)
+
+    primary_key = [column_name(column) for column in primary_key]
+    fts = [column_name(column) for column in fts]
+    index = [
+        ",".join(column_name(column.strip()) for column in index_defn.split(","))
+        for index_defn in index
+    ]
+
     # Use extract_columns to build a column:(table,label) dictionary
     foreign_keys = {}
     for col in extract_columns:
         bits = col.split(":")
+        bits[0] = column_name(bits[0])
         if len(bits) == 3:
             foreign_keys[bits[0]] = (bits[1], bits[2])
         elif len(bits) == 2:
