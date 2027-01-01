@@ -5,6 +5,7 @@ from cogapp import Cog
 import sys
 from io import StringIO
 import pathlib
+import pytest
 import sqlite3
 
 CSV = """county,precinct,office,district,party,candidate,votes
@@ -776,3 +777,80 @@ def test_if_cog_needs_to_be_run():
     assert (
         output == readme.read_text()
     ), "Run 'cog -r README.md' to update help in README"
+
+
+def test_normalize_columns():
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        open("test.csv", "w").write("First Name,Total $,User-ID\nAlice,10,42\n")
+        result = runner.invoke(
+            cli.cli,
+            ["test.csv", "test.db", "--normalize-columns"],
+        )
+        assert result.exit_code == 0, result.output
+        conn = sqlite3.connect("test.db")
+        columns = [row[1] for row in conn.execute("pragma table_info(test)")]
+        assert columns == ["first_name", "total", "user_id"]
+
+
+def test_normalize_columns_keeps_names_unique_and_shape_types():
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        with open("test.csv", "w", encoding="utf-8") as fp:
+            fp.write("User ID,user_id,名前,住所,Total $\n1,2,a,b,10\n")
+        result = runner.invoke(
+            cli.cli,
+            [
+                "test.csv",
+                "test.db",
+                "--normalize-columns",
+                "--shape",
+                "User ID,user_id,名前,住所,Total $:Total $(REAL)",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        conn = sqlite3.connect("test.db")
+        columns = [
+            (row[1], row[2]) for row in conn.execute("pragma table_info(test)")
+        ]
+        assert [name for name, _ in columns] == [
+            "user_id",
+            "user_id_2",
+            "名前",
+            "住所",
+            "total",
+        ]
+        assert columns[-1] == ("total", "REAL")
+
+
+@pytest.mark.parametrize(
+    "first,city", (("First Name", "Home City"), ("first_name", "home_city"))
+)
+def test_normalize_columns_other_options_accept_either_name(first, city):
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        open("test.csv", "w").write(
+            "First Name,Home City,Total $\nAlice,Paris,10\nBob,Rome,11\n"
+        )
+        result = runner.invoke(
+            cli.cli,
+            ["test.csv", "test.db", "--normalize-columns"]
+            + ["-c", city, "-pk", first, "-f", first]
+            + ["-i", "{},{}".format(first, city)],
+        )
+        assert result.exit_code == 0, result.output
+        conn = sqlite3.connect("test.db")
+        assert conn.execute("select value from home_city order by id").fetchall() == [
+            ("Paris",),
+            ("Rome",),
+        ]
+        columns = list(conn.execute("pragma table_info(test)"))
+        assert [row[1] for row in columns if row[5]] == ["first_name"]
+        indexes = [row[1] for row in conn.execute("pragma index_list(test)")]
+        assert '"test_first_name_home_city"' in indexes
+        assert (
+            conn.execute(
+                "select count(*) from test_fts where test_fts match 'alice'"
+            ).fetchone()[0]
+            == 1
+        )

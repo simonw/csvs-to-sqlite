@@ -12,6 +12,7 @@ from .utils import (
     csvs_from_paths,
     generate_and_populate_fts,
     load_csv,
+    normalize_columns,
     refactor_dataframes,
     table_exists,
     drop_table,
@@ -145,6 +146,12 @@ import sqlite3
     is_flag=True,
     help="Import all columns as text strings by default (and, if specified, still obey --shape, --date/datetime, and --datetime-format)",
 )
+@click.option(
+    "normalize_columns_flag",
+    "--normalize-columns",
+    is_flag=True,
+    help="Lowercase column names, replace spaces with underscores, and remove other special characters",
+)
 @click.version_option()
 def cli(
     paths,
@@ -169,6 +176,7 @@ def cli(
     no_index_fks,
     no_fulltext_fks,
     just_strings,
+    normalize_columns_flag,
 ):
     """
     PATHS: paths to individual .csv files or to directories containing .csvs
@@ -193,6 +201,7 @@ def cli(
     dataframes = []
     csvs = csvs_from_paths(paths)
     sql_type_overrides = None
+    normalized_names = {}
     for name, path in csvs.items():
         try:
             df = load_csv(
@@ -220,16 +229,37 @@ def cli(
                         shape += ",{}".format(colname)
             sql_type_overrides = apply_shape(df, shape)
             apply_dates_and_datetimes(df, date, datetime, datetime_format)
+            if normalize_columns_flag:
+                renames = normalize_columns(df)
+                normalized_names.update(renames)
+                # Types from --shape are keyed by the names before normalizing
+                sql_type_overrides = {
+                    renames.get(column, column): type_override
+                    for column, type_override in (sql_type_overrides or {}).items()
+                }
             dataframes.append(df)
         except LoadCsvError as e:
             click.echo("Could not load {}: {}".format(path, e), err=True)
 
     click.echo("Loaded {} dataframes".format(len(dataframes)))
 
+    # With --normalize-columns the other options can use a column's name from
+    # the CSV file as well as its new name
+    def column_name(column):
+        return normalized_names.get(column, column)
+
+    primary_key = [column_name(column) for column in primary_key]
+    fts = [column_name(column) for column in fts]
+    index = [
+        ",".join(column_name(column.strip()) for column in index_defn.split(","))
+        for index_defn in index
+    ]
+
     # Use extract_columns to build a column:(table,label) dictionary
     foreign_keys = {}
     for col in extract_columns:
         bits = col.split(":")
+        bits[0] = column_name(bits[0])
         if len(bits) == 3:
             foreign_keys[bits[0]] = (bits[1], bits[2])
         elif len(bits) == 2:
